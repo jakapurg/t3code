@@ -18,6 +18,7 @@ import {
 } from "@t3tools/contracts";
 import {
   DEFAULT_UNIFIED_SETTINGS,
+  type DiffDefaultSource,
   type DiffLayout,
   MAX_SIDEBAR_AUTO_SETTLE_AFTER_DAYS,
   MIN_SIDEBAR_AUTO_SETTLE_AFTER_DAYS,
@@ -160,6 +161,11 @@ const TIMESTAMP_FORMAT_LABELS = {
 const DIFF_LAYOUT_LABELS: Record<DiffLayout, string | Msg> = {
   stacked: msg({ context: "diff layout" })`Stacked`,
   split: msg({ context: "diff layout" })`Split`,
+};
+
+const DIFF_DEFAULT_SOURCE_LABELS: Record<DiffDefaultSource, string | Msg> = {
+  branch: msg({ context: "diff source" })`Changes`,
+  unstaged: msg({ context: "diff source" })`Uncommitted`,
 };
 
 const QUIT_CONFIRMATION_MODE_LABELS: Record<QuitConfirmationMode, string> = {
@@ -577,6 +583,12 @@ export function useSettingsRestore(onRestored?: () => void) {
       ? [gt`Diff whitespace changes`]
       : []),
     ...(settings.diffLayout !== DEFAULT_UNIFIED_SETTINGS.diffLayout ? [gt`Diff layout`] : []),
+    ...(settings.diffDefaultSource !== DEFAULT_UNIFIED_SETTINGS.diffDefaultSource
+      ? [gt`Default diff source`]
+      : []),
+    ...(settings.searchIncludeIgnoredFiles !== DEFAULT_UNIFIED_SETTINGS.searchIncludeIgnoredFiles
+      ? [gt`Search ignored files`]
+      : []),
     ...(settings.proactivePanelsEnabled !== DEFAULT_UNIFIED_SETTINGS.proactivePanelsEnabled
       ? [gt`Open pull requests and changes panels proactively`]
       : []),
@@ -1241,6 +1253,32 @@ export function ChatSettingsPanel() {
     <SettingsPageContainer>
       <SettingsSection id="composer" title={gt`Composer`}>
         <SettingsRow
+          {...setting("search-ignored-files")}
+          description={gt`Let the file picker and file search also find files Git ignores, such as .env files. Dependencies in node_modules stay hidden.`}
+          resetAction={
+            settings.searchIncludeIgnoredFiles !==
+            DEFAULT_UNIFIED_SETTINGS.searchIncludeIgnoredFiles ? (
+              <SettingResetButton
+                ariaLabel={gt`Reset search ignored files to default`}
+                onClick={() =>
+                  updateSettings({
+                    searchIncludeIgnoredFiles: DEFAULT_UNIFIED_SETTINGS.searchIncludeIgnoredFiles,
+                  })
+                }
+              />
+            ) : null
+          }
+          control={
+            <Switch
+              checked={settings.searchIncludeIgnoredFiles}
+              onCheckedChange={(checked) =>
+                updateSettings({ searchIncludeIgnoredFiles: Boolean(checked) })
+              }
+              aria-label={gt`Search ignored files`}
+            />
+          }
+        />
+        <SettingsRow
           {...setting("composer-rich-text")}
           description={gt`Show formatted Markdown as you type.`}
           resetAction={
@@ -1772,6 +1810,50 @@ export function DiffsSettingsPanel() {
                 </SelectItem>
                 <SelectItem hideIndicator value="collapsed">
                   <T>Collapsed</T>
+                </SelectItem>
+              </SelectPopup>
+            </Select>
+          }
+        />
+        <SettingsRow
+          {...setting("default-diff-source")}
+          description={gt`Open the diff panel on the full branch comparison or on uncommitted changes only. Each thread remembers what you pick afterwards.`}
+          resetAction={
+            settings.diffDefaultSource !== DEFAULT_UNIFIED_SETTINGS.diffDefaultSource ? (
+              <SettingResetButton
+                ariaLabel={gt`Reset default diff source to default`}
+                onClick={() =>
+                  updateSettings({
+                    diffDefaultSource: DEFAULT_UNIFIED_SETTINGS.diffDefaultSource,
+                  })
+                }
+              />
+            ) : null
+          }
+          control={
+            <Select
+              value={settings.diffDefaultSource}
+              onValueChange={(value) => {
+                if (value === "branch" || value === "unstaged") {
+                  updateSettings({ diffDefaultSource: value });
+                }
+              }}
+            >
+              <SelectTrigger
+                size="sm"
+                className="w-full sm:w-40"
+                aria-label={gt`Default diff source`}
+              >
+                <SelectValue>
+                  {messages(DIFF_DEFAULT_SOURCE_LABELS[settings.diffDefaultSource])}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectPopup align="end" alignItemWithTrigger={false}>
+                <SelectItem hideIndicator value="branch">
+                  {messages(DIFF_DEFAULT_SOURCE_LABELS.branch)}
+                </SelectItem>
+                <SelectItem hideIndicator value="unstaged">
+                  {messages(DIFF_DEFAULT_SOURCE_LABELS.unstaged)}
                 </SelectItem>
               </SelectPopup>
             </Select>

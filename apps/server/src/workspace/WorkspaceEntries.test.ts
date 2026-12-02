@@ -89,6 +89,7 @@ const searchWorkspaceEntries = (input: {
   query: string;
   limit: number;
   kind?: "file" | "directory";
+  includeIgnored?: boolean;
 }) =>
   Effect.gen(function* () {
     const workspaceEntries = yield* WorkspaceEntries.WorkspaceEntries;
@@ -467,6 +468,57 @@ it.layer(layerTest, { excludeTestServices: true })("WorkspaceEntries", (it) => {
   });
 
   describe("search", () => {
+    it.effect("finds Git-ignored files only when asked, after the indexed results", () =>
+      Effect.gen(function* () {
+        const cwd = yield* makeTempDir({ prefix: "t3code-workspace-ignored-search-", git: true });
+        yield* writeTextFile(cwd, ".gitignore", ".dotenv*\nbuild/\nnode_modules/\n");
+        yield* writeTextFile(cwd, "src/dotenv.ts", "export {};");
+        yield* writeTextFile(cwd, ".dotenv", "SECRET=1");
+        yield* writeTextFile(cwd, ".dotenv.local", "SECRET=2");
+        yield* writeTextFile(cwd, "build/dotenv.js", "");
+        yield* writeTextFile(cwd, "node_modules/dotenv/dotenv.js", "");
+        yield* git(cwd, ["add", "-A"]);
+
+        const hidden = yield* searchWorkspaceEntries({ cwd, query: "dotenv", limit: 20 });
+        expect(hidden.entries.map((entry) => entry.path)).toEqual(["src/dotenv.ts"]);
+
+        const shown = yield* searchWorkspaceEntries({
+          cwd,
+          query: "dotenv",
+          limit: 20,
+          includeIgnored: true,
+        });
+        expect(shown.entries[0]).toEqual({ kind: "file", path: "src/dotenv.ts" });
+        expect(
+          shown.entries
+            .filter((entry) => entry.ignored)
+            .map((entry) => entry.path)
+            .toSorted(),
+        ).toEqual([".dotenv", ".dotenv.local", "build/dotenv.js"]);
+        expect(shown.entries).toHaveLength(4);
+        expect(shown.truncated).toBe(false);
+
+        // Ignored files keep a share of the limit when the index alone would fill it.
+        const limited = yield* searchWorkspaceEntries({
+          cwd,
+          query: "dotenv",
+          limit: 2,
+          includeIgnored: true,
+        });
+        expect(limited.entries.map((entry) => entry.path)).toEqual(["src/dotenv.ts", ".dotenv"]);
+        expect(limited.truncated).toBe(true);
+
+        // An empty query lists the workspace and leaves ignored files out.
+        const listed = yield* searchWorkspaceEntries({
+          cwd,
+          query: "",
+          limit: 20,
+          includeIgnored: true,
+        });
+        expect(listed.entries.some((entry) => entry.ignored)).toBe(false);
+      }),
+    );
+
     it.effect("keeps the leading dot of a dotfile query", () =>
       Effect.gen(function* () {
         const cwd = yield* makeTempDir({ prefix: "t3code-workspace-dotfile-", git: true });

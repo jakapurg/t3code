@@ -26,7 +26,11 @@ import type {
 } from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { isExplicitRelativePath, isNetworkPath, isWindowsAbsolutePath } from "@t3tools/shared/path";
-import { normalizeSearchQuery, PATH_QUERY_PREFIX_PATTERN } from "@t3tools/shared/searchRanking";
+import {
+  normalizeSearchQuery,
+  PATH_QUERY_PREFIX_PATTERN,
+  scoreSubsequenceMatch,
+} from "@t3tools/shared/searchRanking";
 
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 import * as VcsProcess from "../vcs/VcsProcess.ts";
@@ -120,6 +124,13 @@ export class WorkspaceEntries extends Context.Service<
 
 /** Ignored files offered for copying; more than this is a build folder, not config. */
 const IGNORED_FILES_LIMIT = 200;
+
+/** A search that opts into ignored files reuses git's listing this long. */
+const IGNORED_SEARCH_LIST_TTL_MS = 60_000;
+/** Matches the index cap; past it the listing is build output, not files anyone searches for. */
+const IGNORED_SEARCH_MAX_ENTRIES = 25_000;
+/** Results kept for ignored files when the index alone would fill the limit. */
+const IGNORED_SEARCH_RESERVED_SHARE = 4;
 
 /** Paths sent to one `git check-ignore` call when labelling a folder's children. */
 const IGNORE_CHECK_CHUNK_SIZE = 1000;
@@ -315,6 +326,82 @@ export const make = Effect.gen(function* () {
     },
   );
 
+  // The index leaves out what Git ignores. A search that asks for ignored files lists them with
+  // git instead and matches the list itself; `node_modules` stays out, it would be most of it.
+  const ignoredSearchListsByCwd = new Map<
+    string,
+    {
+      readonly listedAt: number;
+      readonly paths: ReadonlyArray<string>;
+      readonly truncated: boolean;
+    }
+  >();
+  const listIgnoredSearchPaths = Effect.fn("WorkspaceEntries.listIgnoredSearchPaths")(function* (
+    cwd: string,
+  ) {
+    const now = yield* Clock.currentTimeMillis;
+    const cached = ignoredSearchListsByCwd.get(cwd);
+    if (cached && now - cached.listedAt < IGNORED_SEARCH_LIST_TTL_MS) return cached;
+    const result = yield* vcsProcess
+      .run({
+        operation: "WorkspaceEntries.listIgnoredSearchPaths",
+        command: "git",
+        args: [
+          "-c",
+          "core.fsmonitor=false",
+          "ls-files",
+          "--others",
+          "--ignored",
+          "--exclude-standard",
+          "-z",
+          "--",
+          ".",
+          ":(exclude,glob)**/node_modules/**",
+        ],
+        cwd,
+        allowNonZeroExit: true,
+        timeoutMs: 10_000,
+        maxOutputBytes: 16 * 1024 * 1024,
+      })
+      .pipe(Effect.orElseSucceed(() => undefined));
+    // Git prints `/` on every platform.
+    const paths =
+      result && result.exitCode === 0
+        ? result.stdout.split("\0").filter((entry) => entry.length > 0)
+        : [];
+    const listed = {
+      listedAt: now,
+      paths: paths.slice(0, IGNORED_SEARCH_MAX_ENTRIES),
+      truncated: result?.stdoutTruncated === true || paths.length > IGNORED_SEARCH_MAX_ENTRIES,
+    };
+    ignoredSearchListsByCwd.set(cwd, listed);
+    return listed;
+  });
+  const searchIgnoredFiles = Effect.fn("WorkspaceEntries.searchIgnoredFiles")(function* (
+    cwd: string,
+    query: string,
+    limit: number,
+    indexedPaths: ReadonlySet<string>,
+  ): Effect.fn.Return<ProjectSearchEntriesResult> {
+    // An empty query lists the workspace; ignored files would bury it.
+    if (query.length === 0 || limit <= 0) return { entries: [], truncated: false };
+    const listed = yield* listIgnoredSearchPaths(cwd);
+    const scored: Array<{ readonly path: string; readonly score: number }> = [];
+    for (const relativePath of listed.paths) {
+      // A path a `.ignore` re-includes is already indexed.
+      if (indexedPaths.has(relativePath)) continue;
+      const score = scoreSubsequenceMatch(relativePath.toLowerCase(), query);
+      if (score !== null) scored.push({ path: relativePath, score });
+    }
+    scored.sort((left, right) => left.score - right.score || left.path.localeCompare(right.path));
+    return {
+      entries: scored
+        .slice(0, limit)
+        .map(({ path: relativePath }) => ({ path: relativePath, kind: "file", ignored: true })),
+      truncated: listed.truncated || scored.length > limit,
+    };
+  });
+
   const search: WorkspaceEntries["Service"]["search"] = Effect.fn("WorkspaceEntries.search")(
     function* (input) {
       const normalizedCwd = yield* normalizeWorkspaceRoot(input.cwd);
@@ -333,11 +420,27 @@ export const make = Effect.gen(function* () {
         input.query,
         result.entries,
       );
-      if (worktreeFiles.length === 0) return result;
-      const entries = [...worktreeFiles, ...result.entries];
+      let entries = [...worktreeFiles, ...result.entries];
+      let truncated = result.truncated || entries.length > input.limit;
+      if (input.includeIgnored) {
+        // Ignored files follow the indexed results but always keep a share of the limit, or a
+        // query with many tracked matches would never show the `.env` it was typed for.
+        const ignoredLimit = Math.max(
+          input.limit - entries.length,
+          Math.floor(input.limit / IGNORED_SEARCH_RESERVED_SHARE),
+        );
+        const ignored = yield* searchIgnoredFiles(
+          normalizedCwd,
+          normalizedQuery,
+          ignoredLimit,
+          new Set(entries.map((entry) => entry.path)),
+        );
+        truncated = truncated || ignored.truncated;
+        entries = [...entries.slice(0, input.limit - ignored.entries.length), ...ignored.entries];
+      }
       return {
         entries: entries.slice(0, input.limit),
-        truncated: result.truncated || entries.length > input.limit,
+        truncated: truncated || entries.length > input.limit,
       };
     },
   );

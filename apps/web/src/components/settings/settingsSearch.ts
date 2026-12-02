@@ -827,6 +827,12 @@ export const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("stacked split side by side unified inline view")],
   },
   {
+    id: "default-diff-source",
+    title: msg("Default diff source"),
+    to: "/settings/diffs",
+    searchTerms: [msg("uncommitted changes branch working tree scope default panel")],
+  },
+  {
     id: "proactive-panels",
     title: msg("Open pull requests and changes panels proactively"),
     to: "/settings/diffs",
@@ -839,6 +845,12 @@ export const SETTINGS_SEARCH_ITEMS = [
     title: msg("Show skills in slash menu"),
     to: "/settings/chat",
     searchTerms: [msg("command menu dollar $ slash /")],
+  },
+  {
+    id: "search-ignored-files",
+    title: msg("Search ignored files"),
+    to: "/settings/chat",
+    searchTerms: [msg("gitignore ignored env file picker search hidden files mention")],
   },
   {
     id: "composer-rich-text",

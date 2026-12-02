@@ -91,6 +91,7 @@ export function useOpenChangeRequestLink(
   const primaryEnvironmentId = usePrimaryEnvironmentId();
   const openInApp = useClientSettings((settings) => settings.pullRequestLinksOpenInApp);
   const ignoreWhitespace = useClientSettings((settings) => settings.diffIgnoreWhitespace);
+  const diffDefaultSource = useClientSettings((settings) => settings.diffDefaultSource);
   const browserLinkTarget = useClientSettings((settings) => settings.browserLinkTarget);
   const readDiffPreview = useAtomQueryRunner(reviewEnvironment.diffPreview, {
     reportFailure: false,
@@ -193,6 +194,7 @@ export function useOpenChangeRequestLink(
       const selection = selectThreadDiffPanelSelection(
         useDiffPanelStore.getState().byThreadKey,
         resolvedThreadRef,
+        diffDefaultSource,
       );
       void readDiffPreview({
         environmentId: resolvedThreadRef.environmentId,
@@ -210,6 +212,7 @@ export function useOpenChangeRequestLink(
             selectThreadDiffPanelSelection(
               useDiffPanelStore.getState().byThreadKey,
               resolvedThreadRef,
+              diffDefaultSource,
             ) !== selection
           )
             return;

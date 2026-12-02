@@ -38,6 +38,7 @@ import * as Schema from "effect/Schema";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { useEffect, useState } from "react";
 
+import { useClientSettings } from "../hooks/useSettings";
 import { m, type MessageResolver } from "../i18n/messages";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { useFilesystemReadAccess } from "./filesystem";
@@ -320,12 +321,14 @@ export function useProjectPathSearch(
   resolve: MessageResolver = m,
 ) {
   const allowEmptyQuery = options?.allowEmptyQuery === true;
+  const includeIgnored = useClientSettings((settings) => settings.searchIncludeIgnoredFiles);
   const normalizedTarget = {
     environmentId: target.environmentId,
     cwd: target.cwd,
     query: target.query == null ? null : target.query.trim(),
     kind: target.kind,
     imageOnly: target.imageOnly,
+    includeIgnored,
   };
   const debouncedTarget = useDebouncedValue(normalizedTarget, PROJECT_PATH_SEARCH_DEBOUNCE_MS);
   const fileAccess = useFilesystemReadAccess(debouncedTarget.environmentId, resolve);
@@ -343,6 +346,7 @@ export function useProjectPathSearch(
             limit,
             ...(debouncedTarget.kind ? { kind: debouncedTarget.kind } : {}),
             ...(debouncedTarget.imageOnly ? { imageOnly: true } : {}),
+            ...(debouncedTarget.includeIgnored ? { includeIgnored: true } : {}),
           },
         }
       : null;
@@ -360,6 +364,7 @@ export function useProjectPathSearch(
           searchTarget.input.cwd,
           debouncedTarget.kind ?? null,
           debouncedTarget.imageOnly === true,
+          debouncedTarget.includeIgnored === true,
         ]);
   const [settled, setSettled] = useState<{
     readonly sourceKey: string;
