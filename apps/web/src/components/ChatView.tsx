@@ -234,6 +234,8 @@ import { BranchToolbar, type BranchToolbarHandle } from "./BranchToolbar";
 import { ComposerContextPermissions } from "./ComposerContextPermissions";
 import { makeWorkspaceFileDropHandlers } from "./chat/workspaceFileDrop";
 import { isEditableFocused } from "../lib/editableFocus";
+import { isCommandPaletteOpen } from "../commandPaletteBus";
+import { registerCommands } from "../shortcuts/dispatcher";
 import { DEFAULT_RESOLVED_KEYBINDINGS } from "@t3tools/shared/keybindings";
 import { shortcutLabelForCommand } from "../keybindings";
 import { cn } from "~/lib/utils";
@@ -1638,6 +1640,42 @@ export default function ChatView(props: ChatViewProps) {
   const onHeldRequestIdsChange = useStableCallback((requestIds: ReadonlySet<string>) => {
     setHeldApprovalRequestIds((current) => (shallow(current, requestIds) ? current : requestIds));
   });
+  // mod+Enter approves from anywhere in the open thread. The composer answers it itself while it
+  // has focus, and other text fields, terminals and previews keep the key for themselves.
+  const shortcutApprovalRequestId =
+    activePendingApproval !== null &&
+    activePendingApproval !== undefined &&
+    !heldApprovalRequestIds.has(activePendingApproval.requestId) &&
+    !activePendingIsResponding &&
+    canOperateThread
+      ? activePendingApproval.requestId
+      : null;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- holds a window keydown scope in the shortcut dispatcher while an approval is pending
+  useEffect(() => {
+    if (embedded || shortcutApprovalRequestId === null) return;
+    return registerCommands(
+      {},
+      {
+        onKeyDown: (event) => {
+          if (
+            event.key !== "Enter" ||
+            !(event.metaKey || event.ctrlKey) ||
+            event.shiftKey ||
+            event.altKey ||
+            event.repeat ||
+            isEditableFocused(event.target) ||
+            getTerminalFocusOwner() !== null ||
+            isPreviewFocused() ||
+            isCommandPaletteOpen()
+          )
+            return false;
+          event.preventDefault();
+          void onRespondToApprovalStable(shortcutApprovalRequestId, "accept");
+          return true;
+        },
+      },
+    );
+  }, [embedded, shortcutApprovalRequestId, onRespondToApprovalStable]);
   // Answering an approval or question on any client resumes quota spending, so include it in the key.
   const usageLimitsKey =
     activeProviderInstanceId === null || (isServerThread && activeThread === undefined)
