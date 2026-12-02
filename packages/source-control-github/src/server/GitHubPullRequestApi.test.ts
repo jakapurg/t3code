@@ -98,6 +98,7 @@ const coreResponse = (pullRequest: Readonly<Record<string, unknown>> = {}) => ({
         baseRef: { compare: { behindBy: 2 } },
         reviewRequests: { nodes: [] },
         labels: { nodes: [] },
+        assignees: { nodes: [] },
         commits: { nodes: [] },
         ...pullRequest,
       },
@@ -254,6 +255,7 @@ const rowDefaults = {
   mergedAt: null,
   reviewRequests: { nodes: [] },
   labels: { nodes: [] },
+  assignees: { nodes: [] },
   commits: { nodes: [] },
 };
 

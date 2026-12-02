@@ -243,6 +243,25 @@ export const PullRequestLabelCandidateList = Schema.Struct({
 });
 export type PullRequestLabelCandidateList = typeof PullRequestLabelCandidateList.Type;
 
+/**
+ * Somebody the change request may be assigned to, with whether it already is. `id` is how the
+ * host addresses them when assigning: GitHub takes a login.
+ */
+export const PullRequestAssigneeCandidate = Schema.Struct({
+  ...PullRequestActor.fields,
+  id: TrimmedNonEmptyString,
+  isAssigned: Schema.Boolean,
+});
+export type PullRequestAssigneeCandidate = typeof PullRequestAssigneeCandidate.Type;
+
+export const PullRequestAssigneeCandidateList = Schema.Struct({
+  /** The current assignees lead, so one past the host's page can still be unassigned. */
+  candidates: Schema.Array(PullRequestAssigneeCandidate),
+  /** The host has more assignable people than the read asked for. */
+  truncated: Schema.Boolean,
+});
+export type PullRequestAssigneeCandidateList = typeof PullRequestAssigneeCandidateList.Type;
+
 export const PullRequestCommit = Schema.Struct({
   oid: TrimmedNonEmptyString,
   messageHeadline: Schema.String,
@@ -314,6 +333,8 @@ export const PullRequestCapabilities = Schema.Struct({
   /** Stack actions also arm and cancel auto-merge for a layer and the open layers below it. */
   stackAutoMerge: Schema.optional(Schema.Boolean),
   labels: Schema.optional(Schema.Boolean),
+  /** The people who may be assigned can be listed, and assigned or unassigned. Optional like `labels`. */
+  assignees: Schema.optional(Schema.Boolean),
   /** The host searches the repository's users, so composers can complete `@login`. */
   mentions: Schema.optional(Schema.Boolean),
   /** The sigils whose issue and change request references composers can complete. */
@@ -338,6 +359,8 @@ export const PullRequestViewerPermissions = Schema.Struct({
   requestReviewers: Schema.Boolean,
   updateMethods: Schema.optional(ForwardCompatibleArray(PullRequestUpdateMethod)),
   labels: Schema.optional(Schema.Boolean),
+  /** This viewer may assign somebody, and unassign them. Absent is granted, like `labels`. */
+  assignees: Schema.optional(Schema.Boolean),
   editChangeRequest: Schema.optional(Schema.Boolean),
   maintainerEdits: Schema.optional(Schema.Boolean),
 });
@@ -683,6 +706,8 @@ export const PullRequestDetail = Schema.Struct({
   mergedBy: Schema.optional(PullRequestActor),
   closedAt: Schema.NullOr(IsoDateTime),
   reviewers: Schema.Array(PullRequestActor),
+  /** Absent where the host does not report assignees. */
+  assignees: Schema.optional(Schema.Array(PullRequestActor)),
   labels: Schema.Array(PullRequestLabel),
   checks: Schema.Array(PullRequestCheck),
   mergeCapabilities: PullRequestMergeCapabilities,
@@ -988,6 +1013,18 @@ export const PullRequestLabelChangeInput = Schema.Struct({
   applied: Schema.Boolean,
 });
 export type PullRequestLabelChangeInput = typeof PullRequestLabelChangeInput.Type;
+
+/** Assigning and unassigning are one operation with `assigned` turned around, like labels. */
+export const PullRequestAssigneeChangeInput = Schema.Struct({
+  ...PullRequestRef.fields,
+  /** As the candidate list named them. */
+  assignees: Schema.Array(TrimmedNonEmptyString).check(
+    Schema.isMinLength(1),
+    Schema.isMaxLength(PULL_REQUEST_CHANGE_BATCH_LIMIT),
+  ),
+  assigned: Schema.Boolean,
+});
+export type PullRequestAssigneeChangeInput = typeof PullRequestAssigneeChangeInput.Type;
 
 /**
  * The names keep their `cli-` prefix for wire compatibility; for a host read with a credential

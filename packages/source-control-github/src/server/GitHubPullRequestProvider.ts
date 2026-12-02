@@ -73,6 +73,7 @@ const CAPABILITIES: PullRequestCapabilities = {
   stackActions: true,
   stackAutoMerge: true,
   labels: true,
+  assignees: true,
   // Statuses and check runs land on the head commit itself and are read whole, so an empty list
   // after a push is CI that never started rather than a read that saw nothing.
   checksAlwaysReport: true,
@@ -120,6 +121,8 @@ export function gitHubViewerPermissions(
     requestReviewers: access.canWrite,
     ...(access.canUpdateBranch === true ? { updateMethods: CAPABILITIES.updateMethods } : {}),
     labels: access.canTriage,
+    // Assigning, like labelling, takes triage.
+    assignees: access.canTriage,
   };
 }
 
@@ -532,6 +535,7 @@ export const make = Effect.gen(function* () {
         Effect.map((pullRequest): ProviderChangeRequestDetail => ({
           ...pullRequest,
           author: withAvatar(pullRequest.author, new Map<string, string>(), input.host),
+          assignees: pullRequest.assignees,
           reviewers: [
             ...pullRequest.reviewRequestLogins.map((login) => ({
               login,
@@ -747,6 +751,21 @@ export const make = Effect.gen(function* () {
           applied: input.applied,
         })
         .pipe(Effect.mapError(fail("setLabels"))),
+
+    listAssigneeCandidates: (input) =>
+      cli.listAssigneeCandidates(input).pipe(Effect.mapError(fail("listAssigneeCandidates"))),
+
+    setAssignees: (input) =>
+      cli
+        .setAssignees({
+          cwd: input.cwd,
+          repository: input.repository,
+          host: input.host,
+          number: input.number,
+          assignees: input.assignees,
+          assigned: input.assigned,
+        })
+        .pipe(Effect.mapError(fail("setAssignees"))),
 
     runAction: (input) =>
       cli

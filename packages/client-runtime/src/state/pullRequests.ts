@@ -1153,6 +1153,15 @@ export function createPullRequestEnvironmentAtoms<R, E>(
     execute: (input) => routedRequest(WS_METHODS.pullRequestsReviewerCandidates, input),
     staleTimeMs: 60_000,
   });
+  /** Read when the assignee menu opens, and kept for a minute, like the reviewer candidates. */
+  const assigneeCandidates = writableQueryFamily(
+    createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:pull-requests:assignee-candidates",
+      tag: WS_METHODS.pullRequestsAssigneeCandidates,
+      execute: (input) => routedRequest(WS_METHODS.pullRequestsAssigneeCandidates, input),
+      staleTimeMs: 60_000,
+    }),
+  );
   const loadDiff = Effect.fn("PullRequests.loadDiff")(function* (input: PullRequestDiffInput) {
     const supervisor = yield* EnvironmentSupervisor.EnvironmentSupervisor;
     const loader = yield* PullRequestDiffLoader.PullRequestDiffLoader;
@@ -1637,6 +1646,66 @@ export function createPullRequestEnvironmentAtoms<R, E>(
       }),
       labelEdit,
     ),
+    assigneeCandidates,
+    setAssignees: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:pull-requests:set-assignees",
+      tag: WS_METHODS.pullRequestsSetAssignees,
+      execute: (input) => routedRequest(WS_METHODS.pullRequestsSetAssignees, input),
+      scheduler: commandScheduler,
+      concurrency: serialPerEnvironment,
+      onSuccess: (target, registry) =>
+        Effect.sync(() => {
+          const { assignees, assigned } = target.input;
+          const candidatesAtom = assigneeCandidates(target);
+          const candidates = AsyncResult.getOrElse(registry.get(candidatesAtom), () => null);
+          const ids = new Set(assignees);
+          const selected =
+            candidates?.candidates.filter((candidate) => ids.has(candidate.id)) ?? [];
+          // Somebody not in the loaded list cannot be patched in; reading again brings them in.
+          const missingIdentities = selected.length < assignees.length;
+          updateCached(
+            registry,
+            candidatesAtom,
+            (value) => ({
+              ...value,
+              candidates: value.candidates.map((candidate) =>
+                ids.has(candidate.id) ? { ...candidate, isAssigned: assigned } : candidate,
+              ),
+            }),
+            missingIdentities,
+          );
+          const selectedLogins = new Set(
+            selected.map((candidate) => candidate.login.toLowerCase()),
+          );
+          for (const atom of loadedDetails(registry, target)) {
+            updateCached(
+              registry,
+              atom,
+              (value) => {
+                const current = value.assignees ?? [];
+                return {
+                  ...value,
+                  assignees: assigned
+                    ? [
+                        ...current,
+                        ...selected
+                          .filter(
+                            (candidate) =>
+                              !current.some(
+                                (actor) =>
+                                  actor.login.toLowerCase() === candidate.login.toLowerCase(),
+                              ),
+                          )
+                          .map(({ login, name, avatarUrl }) => ({ login, name, avatarUrl })),
+                      ]
+                    : current.filter((actor) => !selectedLogins.has(actor.login.toLowerCase())),
+                };
+              },
+              missingIdentities,
+            );
+          }
+        }),
+    }),
     setThreadResolution: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:pull-requests:set-thread-resolution",
       tag: WS_METHODS.pullRequestsSetThreadResolution,

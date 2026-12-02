@@ -33,6 +33,8 @@ import type {
   PullRequestReviewerKind,
   PullRequestLabelCandidate,
   PullRequestLabelCandidateList,
+  PullRequestAssigneeCandidate,
+  PullRequestAssigneeCandidateList,
   PullRequestState,
   PullRequestThreadComment,
 } from "@t3tools/contracts";
@@ -57,6 +59,7 @@ import {
 } from "./pullRequestListings.graphql.ts";
 import type { PullRequestActionSummary } from "./pullRequestMutations.graphql.ts";
 import type {
+  AssigneeCandidates,
   CheckContext,
   LabelCandidates,
   PullRequestActivity,
@@ -1077,6 +1080,7 @@ export interface GitHubPullRequestCore extends GitHubPullRequestDetail {
   readonly mergeCommitSha?: string | null;
   readonly mergedBy?: PullRequestActor | null;
   readonly reviewRequestTeams: ReadonlyArray<PullRequestActor>;
+  readonly assignees: ReadonlyArray<PullRequestActor>;
   readonly viewerAccess: GitHubViewerAccess & GitHubRepositoryAccess;
   readonly comparison: GitHubBaseComparison | null;
   readonly checksTruncated: boolean;
@@ -1131,6 +1135,7 @@ export function toPullRequestCore(result: PullRequestCore.Result): GitHubPullReq
       statusCheckRollup: toCheckContexts(nodesOf(contexts)),
     }),
     headRepositoryNameWithOwner: trimmed(pr.headRepository?.nameWithOwner),
+    assignees: nodesOf(pr.assignees).flatMap((assignee) => toActor(assignee) ?? []),
     maintainerCanModify: pr.maintainerCanModify,
     canEditMaintainerEdits:
       pr.state === "OPEN" &&
@@ -1703,6 +1708,30 @@ export function toLabelCandidates(
       ...candidates.values(),
     ],
     truncated: repository.labels?.pageInfo.hasNextPage === true,
+  };
+}
+
+/**
+ * The people this pull request may be assigned to. The current assignees lead, so one who is no
+ * longer assignable, or is past the page, can still be unassigned. Null for a repository GitHub
+ * did not find.
+ */
+export function toAssigneeCandidates(
+  result: AssigneeCandidates.Result,
+): PullRequestAssigneeCandidateList | null {
+  const repository = result.repository;
+  if (repository == null) return null;
+  const candidates = new Map<string, PullRequestAssigneeCandidate>();
+  const add = (node: ActorFields, isAssigned: boolean): void => {
+    const actor = toActor(node);
+    if (actor === null || candidates.has(actor.login.toLowerCase())) return;
+    candidates.set(actor.login.toLowerCase(), { ...actor, id: actor.login, isAssigned });
+  };
+  for (const node of nodesOf(repository.pullRequest?.assignees)) add(node, true);
+  for (const node of nodesOf(repository.assignableUsers)) add(node, false);
+  return {
+    candidates: [...candidates.values()],
+    truncated: repository.assignableUsers?.pageInfo.hasNextPage === true,
   };
 }
 

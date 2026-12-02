@@ -13334,6 +13334,17 @@
       }
     }
   ],
+  "cdda64409fc4abb5": ["Could not assign ", ["logins"]],
+  "a72fb0160f81d6d8": ["Could not unassign ", ["logins"]],
+  "3f9a6d782f4854a9": "The host refused it. Check that you have triage access on this repository, and that they still have access to it.",
+  "2cb9e8d549b90a50": "Assign someone",
+  "bb3797289f650192": "Assigning someone needs triage access on this repository",
+  "9f4225237ac0275c": "Search people who can be assigned",
+  "c5b2fa38ee2c9b0c": "Nobody can be assigned on this repository.",
+  "a658a109789ac161": "Nobody who can be assigned matches that.",
+  "0c739029378293d9": "The people who can be assigned could not be read.",
+  "2be711889c8748fa": "This repository has more people who can be assigned than are listed here.",
+  "a9d88c71feeb3d4e": "Assigned",
   "92bb23bf0e906311": ["Den här grenen är inaktuell jämfört med ", ["baseBranch"], "."],
   "03183bdbc98d63e5": [
     [

@@ -19,6 +19,7 @@ const coreFields = {
   maintainerCanModify: true,
   canEditMaintainerEdits: false,
   reviewRequestTeams: [],
+  assignees: [],
   checksTruncated: false,
   comparison: { behindBy: 0, viewerCanUpdate: true },
   viewerAccess: {
@@ -180,6 +181,7 @@ describe("gitHubViewerPermissions", () => {
       verdicts: ["comment", "approve", "request-changes"],
       requestReviewers: true,
       labels: true,
+      assignees: true,
     });
   });
 
@@ -199,6 +201,7 @@ describe("gitHubViewerPermissions", () => {
       verdicts: ["comment", "approve", "request-changes"],
       requestReviewers: false,
       labels: false,
+      assignees: false,
     });
   });
 
@@ -231,6 +234,7 @@ describe("gitHubViewerPermissions", () => {
       verdicts: ["comment"],
       requestReviewers: false,
       labels: false,
+      assignees: false,
     });
   });
 
@@ -252,6 +256,7 @@ describe("gitHubViewerPermissions", () => {
         verdicts: ["comment", "approve", "request-changes"],
         requestReviewers: false,
         labels: false,
+        assignees: false,
       });
       expect(detail.workflowApprovalsRequired).toBeUndefined();
       expect(detail.checks).toContainEqual({

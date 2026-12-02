@@ -13,6 +13,7 @@ import {
   decodePullRequestStacksJson,
   LenientPullRequestList,
   reviewThreadConversation,
+  toAssigneeCandidates,
   toLabelCandidates,
   toPullRequestActivityPage,
   toPullRequestCore,
@@ -26,6 +27,7 @@ import {
 } from "./gitHubPullRequestJson.ts";
 import { PullRequestWatchFingerprint } from "./pullRequestBatches.graphql.ts";
 import {
+  AssigneeCandidates,
   LabelCandidates,
   PullRequestActivity,
   PullRequestCore,
@@ -70,6 +72,7 @@ const row = (fields: Record<string, unknown>) => ({
   repository: { nameWithOwner: "pingdotgg/t3code" },
   reviewRequests: { nodes: [] },
   labels: { nodes: [] },
+  assignees: { nodes: [] },
   commits: { nodes: [] },
   ...fields,
 });
@@ -211,6 +214,7 @@ const decodeReviewThreadCommentsJson = (raw: string) =>
   through(ReviewThreadComments.result, toReviewThreadCommentsPage)(withReviewDefaults(raw));
 const decodeViewerPermissionsJson = through(ViewerPermissions.result, toViewerPermissions);
 const decodeLabelCandidatesJson = through(LabelCandidates.result, toLabelCandidates);
+const decodeAssigneeCandidatesJson = through(AssigneeCandidates.result, toAssigneeCandidates);
 const decodeReviewerCandidatesJson = through(ReviewerCandidates.result, toReviewerCandidates);
 const decodePullRequestFilesViewedJson = through(
   PullRequestFilesViewed.result,
@@ -420,6 +424,7 @@ describe("pull request detail decoding", () => {
             baseRef: null,
             reviewRequests: { nodes: [] },
             labels: { nodes: [] },
+            assignees: { nodes: [] },
             commits: {
               nodes: [
                 {
@@ -1349,6 +1354,57 @@ describe("label candidate decoding", () => {
       ["legacy", true],
       ["bug", false],
     ]);
+  });
+});
+
+describe("assignee candidate decoding", () => {
+  const assigneesJson = (input: {
+    readonly assignable: ReadonlyArray<Record<string, unknown>>;
+    readonly assigned?: ReadonlyArray<Record<string, unknown>>;
+    readonly hasNextPage?: boolean;
+  }) =>
+    JSON.stringify({
+      data: {
+        repository: {
+          assignableUsers: {
+            pageInfo: { hasNextPage: input.hasNextPage ?? false },
+            nodes: input.assignable,
+          },
+          pullRequest: { assignees: { nodes: input.assigned ?? [] } },
+        },
+      },
+    });
+
+  it("leads with the current assignees, even one the repository no longer lists", () => {
+    const list = expectSuccess(
+      decodeAssigneeCandidatesJson(
+        assigneesJson({
+          assignable: [
+            { login: "alice", name: "Alice", avatarUrl: "https://avatars/alice" },
+            { login: "bob", name: null, avatarUrl: "https://avatars/bob" },
+          ],
+          assigned: [
+            { login: "bob", name: null, avatarUrl: "https://avatars/bob" },
+            { login: "gone", name: "Left", avatarUrl: "https://avatars/gone" },
+          ],
+          hasNextPage: true,
+        }),
+      ),
+    );
+    expect(list.candidates.map((person) => [person.id, person.isAssigned])).toEqual([
+      ["bob", true],
+      ["gone", true],
+      ["alice", false],
+    ]);
+    expect(list.truncated).toBe(true);
+  });
+
+  it("is not found for a repository GitHub does not know", () => {
+    expect(
+      Result.isFailure(
+        decodeAssigneeCandidatesJson(JSON.stringify({ data: { repository: null } })),
+      ),
+    ).toBe(true);
   });
 });
 

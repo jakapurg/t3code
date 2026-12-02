@@ -44,6 +44,7 @@ import {
   type PullRequestReviewerKind,
   type PullRequestLabel,
   type PullRequestLabelCandidateList,
+  type PullRequestAssigneeCandidateList,
   type PullRequestThreadCommentsResult,
   type PullRequestUpdateMethod,
   type PullRequestPreview,
@@ -83,6 +84,7 @@ import {
   pageRows,
   pullRequestLookup,
   toLabelCandidates,
+  toAssigneeCandidates,
   toRepositoryAuthors,
   toRepositoryReferences,
   referenceSearchQuery,
@@ -768,6 +770,25 @@ export class GitHubPullRequestApi extends Context.Service<
       readonly number: number;
       readonly labels: ReadonlyArray<string>;
       readonly applied: boolean;
+    }) => Effect.Effect<void, GitHubPullRequestApiError>;
+
+    /** The people this pull request may be assigned to, and which of them already are. */
+    readonly listAssigneeCandidates: (input: {
+      readonly cwd: string;
+      readonly repository: string;
+      readonly host: string;
+      readonly number: number;
+    }) => Effect.Effect<PullRequestAssigneeCandidateList, GitHubPullRequestApiError>;
+
+    readonly setAssignees: (input: {
+      readonly cwd: string;
+      readonly repository: string;
+      readonly host: string;
+      readonly number: number;
+      /** Logins, as the candidate list named them. */
+      readonly assignees: ReadonlyArray<string>;
+      /** False deletes from the same collection an assignment posts to. */
+      readonly assigned: boolean;
     }) => Effect.Effect<void, GitHubPullRequestApiError>;
 
     readonly readCheckLogs: (input: {
@@ -2689,6 +2710,34 @@ export const make = Effect.gen(function* () {
           }),
         { concurrency: 1, discard: true },
       );
+    }),
+
+    listAssigneeCandidates: Effect.fn("GitHubPullRequestApi.listAssigneeCandidates")(
+      function (input) {
+        const { owner, name } = parseRepositorySelector(input.repository);
+        const operation = "listAssigneeCandidates";
+        return client
+          .AssigneeCandidates({ owner, name, number: input.number })
+          .pipe(
+            graphql({ ...input, operation, allowReserve: true }),
+            Effect.map(toAssigneeCandidates),
+            Effect.flatMap(found({ ...input, operation })),
+          );
+      },
+    ),
+
+    setAssignees: Effect.fn("GitHubPullRequestApi.setAssignees")(function (input) {
+      const { owner, name } = parseRepositorySelector(input.repository);
+      // A pull request is an issue to the assignees API, which adds to and removes from the set.
+      return api
+        .rest({
+          host: input.host,
+          operation: "setAssignees",
+          method: input.assigned ? "POST" : "DELETE",
+          path: `repos/${owner}/${name}/issues/${input.number}/assignees`,
+          body: { assignees: input.assignees },
+        })
+        .pipe(Effect.asVoid);
     }),
 
     runPullRequestAction: Effect.fn("GitHubPullRequestApi.runPullRequestAction")(function (input) {

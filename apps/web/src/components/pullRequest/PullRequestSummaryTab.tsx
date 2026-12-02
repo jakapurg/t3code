@@ -21,6 +21,7 @@ import {
   ListFilterIcon,
   MessageSquarePlusIcon,
   TagIcon,
+  UserRoundCheckIcon,
   UsersIcon,
 } from "lucide-react";
 import * as Schema from "effect/Schema";
@@ -70,6 +71,7 @@ import {
   pullRequestReviewOutcomeRingClassName,
   pullRequestReviewOutcomeStaleLabel,
 } from "./pullRequestPresentation";
+import { PullRequestAssigneePicker } from "./PullRequestAssigneePicker";
 import { PullRequestLabelPicker } from "./PullRequestLabelPicker";
 import { PullRequestReviewerPicker } from "./PullRequestReviewerPicker";
 import { PullRequestActivityUnavailableState } from "./PullRequestActivityUnavailableState";
@@ -1037,6 +1039,38 @@ export const PullRequestSummaryTab = memo(function PullRequestSummaryTab({
               ) : null}
             </span>
           </PullRequestMetaRow>
+          {(detail.assignees?.length ?? 0) > 0 || detail.capabilities.assignees === true ? (
+            <PullRequestMetaRow
+              icon={<UserRoundCheckIcon className="size-3.5" />}
+              label={gt`Assignees`}
+            >
+              <span className="flex min-w-0 flex-wrap items-center gap-1.5">
+                {(detail.assignees ?? []).length === 0 ? (
+                  <span className="text-muted-foreground">
+                    <T context="no assignees">None</T>
+                  </span>
+                ) : (
+                  <span className="flex items-center -space-x-1">
+                    {(detail.assignees ?? []).map((actor) => (
+                      <span
+                        key={actor.login.toLowerCase()}
+                        className="relative rounded-full hover:z-10"
+                      >
+                        <PullRequestActorLabel actor={actor} variant="avatar" />
+                      </span>
+                    ))}
+                  </span>
+                )}
+                {detail.capabilities.assignees === true ? (
+                  <PullRequestAssigneePicker
+                    environmentId={environmentId}
+                    reference={reference}
+                    allowed={detail.viewerPermissions.assignees !== false}
+                  />
+                ) : null}
+              </span>
+            </PullRequestMetaRow>
+          ) : null}
           {detail.labels.length > 0 || detail.capabilities.labels === true ? (
             <PullRequestMetaRow icon={<TagIcon className="size-3.5" />} label={gt`Labels`}>
               <span className="flex min-w-0 flex-wrap items-center gap-1">
