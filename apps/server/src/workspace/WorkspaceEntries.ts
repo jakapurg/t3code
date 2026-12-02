@@ -402,6 +402,28 @@ export const make = Effect.gen(function* () {
     };
   });
 
+  /** Places each ignored file before the first indexed result that matches the query less closely. */
+  const mergeIgnoredMatches = (
+    indexed: ReadonlyArray<ProjectEntry>,
+    ignored: ReadonlyArray<ProjectEntry>,
+    query: string,
+  ): ProjectEntry[] => {
+    if (ignored.length === 0) return [...indexed];
+    // The index ranks by its own rules; an entry the subsequence score cannot place stays last.
+    const score = (entry: ProjectEntry) =>
+      scoreSubsequenceMatch(entry.path.toLowerCase(), query) ?? Number.POSITIVE_INFINITY;
+    const merged: ProjectEntry[] = [];
+    let nextIgnored = 0;
+    for (const entry of indexed) {
+      const entryScore = score(entry);
+      while (nextIgnored < ignored.length && score(ignored[nextIgnored]!) < entryScore) {
+        merged.push(ignored[nextIgnored++]!);
+      }
+      merged.push(entry);
+    }
+    return [...merged, ...ignored.slice(nextIgnored)];
+  };
+
   const search: WorkspaceEntries["Service"]["search"] = Effect.fn("WorkspaceEntries.search")(
     function* (input) {
       const normalizedCwd = yield* normalizeWorkspaceRoot(input.cwd);
@@ -436,7 +458,11 @@ export const make = Effect.gen(function* () {
           new Set(entries.map((entry) => entry.path)),
         );
         truncated = truncated || ignored.truncated;
-        entries = [...entries.slice(0, input.limit - ignored.entries.length), ...ignored.entries];
+        entries = mergeIgnoredMatches(
+          entries.slice(0, input.limit - ignored.entries.length),
+          ignored.entries,
+          normalizedQuery,
+        );
       }
       return {
         entries: entries.slice(0, input.limit),

@@ -468,7 +468,7 @@ it.layer(layerTest, { excludeTestServices: true })("WorkspaceEntries", (it) => {
   });
 
   describe("search", () => {
-    it.effect("finds Git-ignored files only when asked, after the indexed results", () =>
+    it.effect("finds Git-ignored files only when asked, ranked with the indexed results", () =>
       Effect.gen(function* () {
         const cwd = yield* makeTempDir({ prefix: "t3code-workspace-ignored-search-", git: true });
         yield* writeTextFile(cwd, ".gitignore", ".dotenv*\nbuild/\nnode_modules/\n");
@@ -488,7 +488,9 @@ it.layer(layerTest, { excludeTestServices: true })("WorkspaceEntries", (it) => {
           limit: 20,
           includeIgnored: true,
         });
-        expect(shown.entries[0]).toEqual({ kind: "file", path: "src/dotenv.ts" });
+        // The exact ignored name outranks the indexed match that only contains the query.
+        expect(shown.entries[0]).toEqual({ kind: "file", path: ".dotenv", ignored: true });
+        expect(shown.entries.map((entry) => entry.path)).toContain("src/dotenv.ts");
         expect(
           shown.entries
             .filter((entry) => entry.ignored)
@@ -505,7 +507,7 @@ it.layer(layerTest, { excludeTestServices: true })("WorkspaceEntries", (it) => {
           limit: 2,
           includeIgnored: true,
         });
-        expect(limited.entries.map((entry) => entry.path)).toEqual(["src/dotenv.ts", ".dotenv"]);
+        expect(limited.entries.map((entry) => entry.path)).toEqual([".dotenv", "src/dotenv.ts"]);
         expect(limited.truncated).toBe(true);
 
         // An empty query lists the workspace and leaves ignored files out.
