@@ -18,7 +18,12 @@ import {
   composerSubmissionIntentForKey,
 } from "../../composer-logic";
 import { promptSuggestionToAccept } from "./usePromptSuggestion";
-import { type EnvironmentContextRecord, type ThreadContextRecord } from "@t3tools/contracts";
+import {
+  type EnvironmentContextRecord,
+  type ProviderApprovalDecision,
+  type RuntimeRequestId,
+  type ThreadContextRecord,
+} from "@t3tools/contracts";
 import { composerTargetKey } from "../../composerDraftStore";
 import {
   type ComposerListEdit,
@@ -44,6 +49,11 @@ export function composerCommandKeyHandler(input: {
   readonly followUpBehavior: ChatComposerProps["settings"]["followUpBehavior"];
   readonly isSoftwareKeyboardOpen: boolean;
   readonly isLiteralPendingAnswer: boolean;
+  /** The approval the composer is waiting on, which `mod+Enter` accepts instead of sending. */
+  readonly pendingApprovalRequestId?: RuntimeRequestId | null;
+  readonly onRespondToApproval?:
+    | ((requestId: RuntimeRequestId, decision: ProviderApprovalDecision) => Promise<unknown>)
+    | undefined;
   readonly readPromptHistory: ChatComposerProps["readPromptHistory"];
   readonly canRecallPromptHistory: (targetKey: string, edge: "start" | "end") => boolean;
   readonly pendingPromptHistoryRef: RefObject<{ targetKey: string } | null>;
@@ -102,6 +112,8 @@ export function composerCommandKeyHandler(input: {
     followUpBehavior,
     isSoftwareKeyboardOpen,
     isLiteralPendingAnswer,
+    pendingApprovalRequestId = null,
+    onRespondToApproval,
     readPromptHistory,
     canRecallPromptHistory,
     pendingPromptHistoryRef,
@@ -232,6 +244,21 @@ export function composerCommandKeyHandler(input: {
   };
 
   const onComposerCommandKey = (key: string, event: KeyboardEvent, isTaskItem = false) => {
+    // While an agent waits for approval, mod+Enter approves it; plain Enter still sends the text
+    // as a decline with feedback, so the two keys answer the request in opposite directions.
+    if (
+      key === "Enter" &&
+      (event.metaKey || event.ctrlKey) &&
+      !event.shiftKey &&
+      !event.altKey &&
+      !event.isComposing &&
+      event.keyCode !== 229 &&
+      pendingApprovalRequestId != null &&
+      onRespondToApproval !== undefined
+    ) {
+      void onRespondToApproval(pendingApprovalRequestId, "accept");
+      return true;
+    }
     const submissionIntent = composerSubmissionIntentForKey({
       event,
       keybindings,

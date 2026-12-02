@@ -39,6 +39,7 @@ import type {
   PreviewAnnotationPayload,
   ThreadContextRecord,
   EnvironmentContextRecord,
+  ProviderApprovalDecision,
   ResolvedKeybindingsConfig,
   RuntimeMode,
   RuntimeRequestId,
@@ -462,6 +463,10 @@ export interface ChatComposerProps {
   pendingUserInputs: PendingUserInput[];
   activePendingIsResponding: boolean;
   respondingRequestIds: RuntimeRequestId[];
+  /** Answers the active approval; `mod+Enter` in the editor accepts it. */
+  onRespondToApproval?:
+    | ((requestId: RuntimeRequestId, decision: ProviderApprovalDecision) => Promise<unknown>)
+    | undefined;
 
   runtimeMode: RuntimeMode;
   defaultRuntimeMode?: RuntimeMode;
@@ -604,6 +609,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     pendingUserInputs: incomingPendingUserInputs,
     activePendingIsResponding: incomingPendingIsResponding,
     respondingRequestIds,
+    onRespondToApproval,
     runtimeMode,
     lockedProvider,
     providerStatuses,
@@ -2708,6 +2714,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       followUpBehavior,
       isSoftwareKeyboardOpen,
       isLiteralPendingAnswer,
+      pendingApprovalRequestId: activePendingApproval?.requestId ?? null,
+      onRespondToApproval,
       readPromptHistory,
       canRecallPromptHistory,
       pendingPromptHistoryRef,

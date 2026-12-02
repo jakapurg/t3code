@@ -92,6 +92,39 @@ describe.each([false, true])("composer list keys (rich text: %s)", (richText) =>
   });
 });
 
+describe("mod+Enter while an approval is pending", () => {
+  const modEnter = {
+    key: "Enter",
+    shiftKey: false,
+    ctrlKey: false,
+    metaKey: true,
+    altKey: false,
+  } as KeyboardEvent;
+
+  it("approves the request instead of sending the prompt", () => {
+    const { input, submitComposer } = setup("looks fine", false);
+    const onRespondToApproval = vi.fn(() => Promise.resolve());
+    const onKey = composerCommandKeyHandler({
+      ...input,
+      phase: "running",
+      pendingApprovalRequestId: "req-1" as never,
+      onRespondToApproval,
+    });
+    expect(onKey("Enter", modEnter)).toBe(true);
+    expect(onRespondToApproval).toHaveBeenCalledExactlyOnceWith("req-1", "accept");
+    expect(submitComposer).not.toHaveBeenCalled();
+  });
+
+  it("keeps its usual meaning when nothing is pending", () => {
+    const { input, submitComposer } = setup("next step", false);
+    const onRespondToApproval = vi.fn(() => Promise.resolve());
+    const onKey = composerCommandKeyHandler({ ...input, phase: "running", onRespondToApproval });
+    onKey("Enter", modEnter);
+    expect(onRespondToApproval).not.toHaveBeenCalled();
+    expect(submitComposer).toHaveBeenCalledOnce();
+  });
+});
+
 it("keeps ArrowUp in the editor after a recalled prompt changes outside the editor", () => {
   const { input } = setup("Edited prompt", true);
   const load = vi.fn(() => Promise.resolve());
