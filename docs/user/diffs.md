@@ -21,7 +21,7 @@ Open files from agent file links, the file picker, or the Diff pane to read or e
 
 The file picker and file search skip files Git ignores. Turn on **Search ignored files** in **Settings → Chat → Composer** to include them (`node_modules` stays hidden), or add a `.ignore` file with negated patterns such as `!.env` to re-include specific paths in one repository.
 
-- Supports syntax-highlighted code/JSON, rendered and raw views for Markdown, HTML, CSV, and TSV, PDF previews, and ZIP browsing up to 50 MB.
+- Supports syntax-highlighted code/JSON, rendered and raw views for Markdown, HTML, CSV, and TSV, PDF previews, and ZIP browsing. Large files open automatically when the app and environment run on the same machine. If a remote file exceeds the preview download limit, select **Load anyway**.
 - Files outside the workspace open read-only.
 
 ## Inline review comments
@@ -36,6 +36,5 @@ Configure defaults in **Settings → Diffs & pull requests**:
 - **Diff colors**: Standard or colorblind-friendly palettes.
 - **Hide whitespace changes**: Ignore whitespace-only edits.
 - **Default diff file state**: Expanded or collapsed by default.
-- **Default diff source**: Open the Diff pane on **Changes** (branch comparison) or **Uncommitted** (working tree only) for threads that have not picked a source yet.
 - **Open pull requests and changes panels proactively**: Automatically open relevant panels when turns finish.
 - **Open pull requests in T3 Code**: Open PR and local commit links inside T3 Code instead of an external browser (`Cmd/Ctrl+Click` always opens in your external browser).

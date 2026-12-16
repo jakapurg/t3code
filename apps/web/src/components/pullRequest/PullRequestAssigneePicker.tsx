@@ -15,8 +15,6 @@ import { CheckIcon, UserRoundPlusIcon } from "lucide-react";
 import { msg, useGT, useMessages } from "gt-react";
 import { useState } from "react";
 
-import { m } from "~/i18n/messages";
-
 import { pullRequestEnvironment } from "~/state/pullRequests";
 import { useEnvironmentQuery } from "~/state/query";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
@@ -79,11 +77,11 @@ export function PullRequestAssigneePicker({
     toastManager.add({
       type: "error",
       title: assigned
-        ? m(msg`Could not assign ${{ logins }}`)
-        : m(msg`Could not unassign ${{ logins }}`),
+        ? resolve(msg`Could not assign ${{ logins }}`)
+        : resolve(msg`Could not unassign ${{ logins }}`),
       description: readableFailure(
         squashAtomCommandFailure(result),
-        m(
+        resolve(
           msg(
             "The host refused it. Check that you have triage access on this repository, and that they still have access to it.",
           ),
