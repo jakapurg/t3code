@@ -36,33 +36,18 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git remote add upstream https://github.com/pingdotgg/t3code.git
-          git fetch upstream main
+          .github/scripts/sync-upstream.sh merge
 
-          behind=$(git rev-list --count HEAD..upstream/main)
-          if [ "$behind" -eq 0 ]; then
-            echo "Already up to date with upstream."
-            exit 0
-          fi
+      # Only when the sole conflicts are translation catalogs and generated GraphQL modules.
+      - name: Install dependencies
+        if: steps.merge.outputs.auto == 'true'
+        uses: ./.github/actions/setup-ci-deps
 
-          if git merge --no-edit upstream/main; then
-            git push origin main
-            echo "Merged $behind upstream commit(s) into main." >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-
-          git merge --abort
-          branch="sync/upstream-$(date -u +%Y-%m-%d)"
-          git push --force origin "upstream/main:refs/heads/$branch"
-
-          if gh pr list --head "$branch" --state open --json number --jq 'length' | grep -q '^0$'; then
-            gh pr create --base main --head "$branch" \
-              --title "chore: sync upstream ($(date -u +%Y-%m-%d))" \
-              --body "Automatic upstream sync hit merge conflicts with this fork's changes. Resolve them on this branch (or locally with \`git merge upstream/main\`) and merge."
-          fi
-          echo "Conflicts with upstream; opened a PR from $branch." >> "$GITHUB_STEP_SUMMARY"
-          echo "Merge conflicts with upstream. Resolve them in the open \`$branch\` PR, or locally with \`git merge upstream/main\`." > "$RUNNER_TEMP/failure-reason"
-          exit 1
+      - name: Resolve generated conflicts
+        if: steps.merge.outputs.auto == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: .github/scripts/sync-upstream.sh finish
 
       - name: Report failure
         if: failure()
