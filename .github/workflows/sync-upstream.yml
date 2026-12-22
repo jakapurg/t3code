@@ -12,6 +12,7 @@ concurrency:
 permissions:
   contents: write
   pull-requests: write
+  issues: write
 
 jobs:
   sync:
@@ -29,7 +30,9 @@ jobs:
       - name: Merge upstream/main
         id: merge
         env:
-          GH_TOKEN: ${{ secrets.SYNC_TOKEN }}
+          # Pushing uses SYNC_TOKEN (from checkout); PRs use the job token, which needs
+          # "Allow GitHub Actions to create and approve pull requests" in repo settings.
+          GH_TOKEN: ${{ github.token }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -58,3 +61,32 @@ jobs:
               --body "Automatic upstream sync hit merge conflicts with this fork's changes. Resolve them on this branch (or locally with \`git merge upstream/main\`) and merge."
           fi
           echo "Conflicts with upstream; opened a PR from $branch." >> "$GITHUB_STEP_SUMMARY"
+          echo "Merge conflicts with upstream. Resolve them in the open \`$branch\` PR, or locally with \`git merge upstream/main\`." > "$RUNNER_TEMP/failure-reason"
+          exit 1
+
+      - name: Report failure
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          reason=$(cat "$RUNNER_TEMP/failure-reason" 2>/dev/null || echo "The sync job failed. Check the run log.")
+          body=$(printf '%s\n\nRun: %s' "$reason" "$RUN_URL")
+          issue=$(gh issue list --label sync-failure --state open --json number --jq '.[0].number // empty')
+          if [ -n "$issue" ]; then
+            gh issue comment "$issue" --body "$body"
+          else
+            gh label create sync-failure --color B60205 --description "Upstream sync failed" 2>/dev/null || true
+            gh issue create --title "Upstream sync needs attention" --label sync-failure --body "$body"
+          fi
+
+      - name: Close failure issue
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          for issue in $(gh issue list --label sync-failure --state open --json number --jq '.[].number'); do
+            gh issue close "$issue" --comment "Upstream sync succeeded again."
+          done
