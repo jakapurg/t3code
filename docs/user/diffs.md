@@ -17,7 +17,9 @@ In [multi-repo projects](./multi-repo-projects.md), use the repository picker be
 
 ## Workspace files
 
-Open files from agent file links, the file picker, or the Diff pane to read or edit them beside the conversation (editing over a remote connection requires `filesystem:write`).
+Open files from agent file links, the file picker, or the Diff pane to read or edit them (editing over a remote connection requires `filesystem:write`).
+
+On web and desktop, a file link in the chat opens in a dialog, so the right panel keeps what it was showing. **Open in panel** moves the file beside the conversation, and folder links always open there. To open files in the panel every time, change **Settings → Chat → Open file links in**.
 
 The file picker and file search skip files Git ignores. Turn on **Search ignored files** in **Settings → Chat → Composer** to include them (`node_modules` stays hidden), or add a `.ignore` file with negated patterns such as `!.env` to re-include specific paths in one repository.
 

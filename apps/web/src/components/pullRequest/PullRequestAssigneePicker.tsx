@@ -1,9 +1,6 @@
 import { useAtomCommand } from "~/state/use-atom-command";
-import type {
-  EnvironmentId,
-  PullRequestAssigneeCandidate,
-  PullRequestRef,
-} from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { PullRequestAssigneeCandidate, PullRequestRef } from "@t3tools/contracts/pullRequest";
 import {
   emptySelection,
   isSelected,
