@@ -5,6 +5,9 @@
 #   finish  After dependencies are installed: resolve those files, verify, commit and push.
 set -euo pipefail
 
+# gh treats a remote named "upstream" as the default repo, so without this it targets pingdotgg/t3code.
+export GH_REPO="${GITHUB_REPOSITORY:?}"
+
 AUTO_PATTERN='^(apps/web/src/i18n/translations/[^/]+\.json|(apps|packages)/[^/]+/src/.+\.graphql\.ts)$'
 today=$(date -u +%Y-%m-%d)
 
@@ -12,6 +15,7 @@ summary() { echo "$1" >>"$GITHUB_STEP_SUMMARY"; }
 
 conflict_pr() {
   local branch="sync/upstream-$today"
+  echo "Merge conflicts with upstream ($1). Resolve them in the \`$branch\` PR, or locally with \`git merge upstream/main\`." >"$RUNNER_TEMP/failure-reason"
   git merge --abort 2>/dev/null || true
   git push --force origin "upstream/main:refs/heads/$branch"
   if [ "$(gh pr list --head "$branch" --state open --json number --jq 'length')" = 0 ]; then
@@ -20,7 +24,6 @@ conflict_pr() {
       --body "Automatic upstream sync hit merge conflicts with this fork's changes. Resolve them on this branch (or locally with \`git merge upstream/main\`) and merge."
   fi
   summary "Conflicts with upstream ($1); opened a PR from $branch."
-  echo "Merge conflicts with upstream ($1). Resolve them in the open \`$branch\` PR, or locally with \`git merge upstream/main\`." >"$RUNNER_TEMP/failure-reason"
   exit 1
 }
 
